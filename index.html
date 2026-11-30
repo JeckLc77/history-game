@@ -28,6 +28,8 @@
   @keyframes shake { 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
   .login-msg { min-height:22px; font-size:13px; color:#ff9c9c; margin-top:10px; }
   .buy-note { margin-top:16px; font-size:13px; color:#93a5cc; line-height:1.9; }
+  .buy-qr { margin:10px auto 2px; width:168px; background:#fff; border-radius:12px; padding:8px; }
+  .buy-qr img { display:block; width:100%; height:auto; }
   .buy-note b { color:#ffd98a; }
 
   /* 整册首页 */
@@ -193,7 +195,8 @@
       <input class="key-input" id="key-input" placeholder="输入密钥，如 HG7S-XXXX-XXXX" autocomplete="off">
       <div class="login-msg" id="login-msg"></div>
       <button class="btn" id="btn-login" style="margin-top:6px;">输入密钥 · 进入全册 →</button>
-      <p class="buy-note">还没有密钥？<br>去 <b>闲鱼 / 小红书</b> 搜索「史前奇遇 初中历史」购买，<br>付款后自动发你链接和专属密钥。</p>
+      <p class="buy-note">还没有密钥？<br>扫码加微信购买，付款后发你链接和专属密钥。</p>
+      <div class="buy-qr"><img src="wechat-qr.jpg" alt="微信二维码"></div>
       <p class="fineprint">正式版 · 密钥由卖家在付款后发送给你，请妥善保管</p>
     </div>
   </section>
