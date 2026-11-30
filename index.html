@@ -194,7 +194,7 @@
       <div class="login-msg" id="login-msg"></div>
       <button class="btn" id="btn-login" style="margin-top:6px;">输入密钥 · 进入全册 →</button>
       <p class="buy-note">还没有密钥？<br>去 <b>闲鱼 / 小红书</b> 搜索「史前奇遇 初中历史」购买，<br>付款后自动发你链接和专属密钥。</p>
-      <p class="fineprint">演示密钥：HG7S-DEMO-2026（体验版）</p>
+      <p class="fineprint">正式版 · 密钥由卖家在付款后发送给你，请妥善保管</p>
     </div>
   </section>
 
@@ -278,6 +278,11 @@ function registerLesson(l) { LESSONS.push(l); }
 </script>
 <script src="all.js"></script>
 <script>
+/* ===== 售卖版配置：部署后把 VALIDATE_URL 换成 validateKey 云函数的 HTTP 地址（见 history-game-keys/DEPLOY.md） ===== */
+const CONFIG = {
+  VALIDATE_URL: "https://history-game-d5gje4d6a6f23a130-1542150867.ap-shanghai.app.tcloudbase.com/validateKey",
+  VOLUME: "vol1"
+};
 const MONSTERS = [
   { face:"🦖", name:"混沌兽" }, { face:"👹", name:"烈焰魔" },
   { face:"🦑", name:"深渊怪" }, { face:"🐲", name:"寒冰龙" }
@@ -629,19 +634,63 @@ function renderMemory(s) {
   });
 }
 
-/* ===== 密钥登录（样板演示版：正式售卖版改为云端校验） ===== */
-const DEMO_KEYS = { "HG7S-DEMO-2026": "演示密钥", "HG7S-8K2M-4PXQ": "买家密钥示例" };
-function tryLogin() {
+/* ===== 密钥登录（正式售卖版：云端校验） ===== */
+const KEY_ERR_MSGS = {
+  invalid: "密钥不正确，请核对后重试",
+  revoked: "该密钥已被停用，请联系卖家",
+  device_limit: "该密钥已在 2 台设备上使用，如需换设备请联系卖家",
+  network: "网络连接失败，请检查网络后重试"
+};
+function getDeviceId() {
+  let id = localStorage.getItem("hg_device_id");
+  if (!id) {
+    const buf = new Uint8Array(16);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(buf);
+    else for (let i = 0; i < 16; i++) buf[i] = Math.floor(Math.random() * 256);
+    id = "dev-" + Array.from(buf, b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("hg_device_id", id);
+  }
+  return id;
+}
+async function validateKeyRemote(key) {
+  const res = await fetch(CONFIG.VALIDATE_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key: key, deviceId: getDeviceId(), volume: CONFIG.VOLUME })
+  });
+  if (!res.ok) throw new Error("http " + res.status);
+  return res.json();
+}
+function enterGame() {
+  $("login-msg").textContent = "";
+  renderHome();
+  show("scr-home");
+}
+function loginFail(msg) {
   const inp = $("key-input");
-  const key = inp.value.trim().toUpperCase();
-  if (DEMO_KEYS[key]) {
-    localStorage.setItem("hg_auth_key", key);
-    $("login-msg").textContent = "";
-    renderHome();
-    show("scr-home");
-  } else {
-    inp.classList.remove("err"); void inp.offsetWidth; inp.classList.add("err");
-    $("login-msg").textContent = key ? "密钥不正确或已被封停，请核对后重试。" : "请先输入密钥。";
+  inp.classList.remove("err"); void inp.offsetWidth; inp.classList.add("err");
+  $("login-msg").textContent = msg;
+}
+let loggingIn = false;
+async function tryLogin() {
+  if (loggingIn) return;
+  const key = $("key-input").value.trim().toUpperCase();
+  if (!key) { loginFail("请先输入密钥。"); return; }
+  loggingIn = true;
+  $("btn-login").textContent = "正在校验…";
+  try {
+    const r = await validateKeyRemote(key);
+    if (r && r.ok) {
+      localStorage.setItem("hg_auth_key", key);
+      enterGame();
+    } else {
+      loginFail(KEY_ERR_MSGS[(r && r.reason)] || KEY_ERR_MSGS.invalid);
+    }
+  } catch (e) {
+    loginFail(KEY_ERR_MSGS.network);
+  } finally {
+    loggingIn = false;
+    $("btn-login").textContent = "输入密钥 · 进入全册 →";
   }
 }
 $("btn-login").onclick = tryLogin;
@@ -662,7 +711,22 @@ $("stage-img").onerror = function () {
   if (s.includes("/q-")) { const m = s.match(/q-(L\d+)-/); this.src = m ? "art-" + m[1] + ".webp" : "hero.webp"; }
   else if (!s.includes("hero.webp")) this.src = "hero.webp";
 };
-if (localStorage.getItem("hg_auth_key")) { renderHome(); show("scr-home"); }
+/* 已保存密钥时先静默复检：被吊销、或设备被卖家重置后，刷新页面即被踢回登录页 */
+(async function bootAuth() {
+  const saved = localStorage.getItem("hg_auth_key");
+  if (!saved) return;
+  try {
+    const r = await validateKeyRemote(saved);
+    if (r && r.ok) { enterGame(); return; }
+    localStorage.removeItem("hg_auth_key");
+    $("key-input").value = saved;
+    loginFail(KEY_ERR_MSGS[(r && r.reason)] || KEY_ERR_MSGS.invalid);
+  } catch (e) {
+    localStorage.removeItem("hg_auth_key");
+    $("key-input").value = saved;
+    loginFail(KEY_ERR_MSGS.network);
+  }
+})();
 </script>
 </body>
 </html>
